@@ -1,0 +1,37 @@
+{
+  "name": "pinelabs-three-in-one",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.2.5",
+    "@fontsource/noto-naskh-arabic": "^5.2.5",
+    "@fontsource/noto-nastaliq-urdu": "^5.2.5",
+    "@fontsource/noto-sans-arabic": "^5.2.5",
+    "dexie": "^4.0.11",
+    "docx": "^9.16.2",
+    "exceljs": "^4.4.0",
+    "html2canvas-pro": "^1.6.7",
+    "hyperformula": "^2.7.0",
+    "jspdf": "^2.5.2",
+    "jszip": "^3.10.2",
+    "lucide-react": "^0.475.0",
+    "next": "^15.5.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "recharts": "^2.15.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.1.0",
+    "@types/node": "^22.13.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "postcss": "^8.5.0",
+    "tailwindcss": "^4.1.0",
+    "typescript": "^5.7.0"
+  }
+}

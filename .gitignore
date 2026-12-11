@@ -1,0 +1,11 @@
+node_modules/
+.next/
+out/
+*.log
+npm-install.log
+.env
+.env.local
+.DS_Store
+tsconfig.tsbuildinfo
+*.tsbuildinfo
+.vercel
