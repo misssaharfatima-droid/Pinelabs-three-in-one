@@ -57,7 +57,7 @@ export default function TemplatesPage() {
         {DOC_TEMPLATES.map((t) => (
           <button key={t.id} className="card group p-4 text-left transition-all hover:border-brand hover:shadow-pop" onClick={() => useDocTemplate(t.id, t.name)} disabled={busy === t.id}>
             <div className="flex items-center justify-between">
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg" style={{ background: t.badge === "UR" ? "var(--gold-soft)" : "var(--brand-soft)", color: t.badge === "UR" ? "var(--gold)" : "var(--brand)", fontFamily: t.badge === "UR" ? "'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif" : undefined, fontSize: t.badge === "UR" ? 13 : undefined }}>
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden whitespace-nowrap rounded-lg" style={{ background: t.badge === "UR" ? "var(--gold-soft)" : "var(--brand-soft)", color: t.badge === "UR" ? "var(--gold)" : "var(--brand)", fontFamily: t.badge === "UR" ? "'Jameel Noori Nastaleeq','Noto Nastaliq Urdu',serif" : undefined, fontSize: t.badge === "UR" ? 13 : undefined }}>
                 {t.preview}
               </span>
               {busy === t.id ? <Loader2 size={15} className="spin text-ink3" /> : (
@@ -75,7 +75,7 @@ export default function TemplatesPage() {
         {SHEET_TEMPLATES.map((t) => (
           <button key={t.id} className="card group p-4 text-left transition-all hover:border-brand hover:shadow-pop" onClick={() => useSheetTemplate(t)} disabled={busy === t.id}>
             <div className="flex items-center justify-between">
-              <span className="flex h-9 w-9 items-center justify-center rounded-lg" style={{ background: "#E8F1FB", color: "var(--info)" }}><Table2 size={17} /></span>
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden whitespace-nowrap rounded-lg" style={{ background: "#E8F1FB", color: "var(--info)" }}><Table2 size={17} /></span>
               {busy === t.id ? <Loader2 size={15} className="spin text-ink3" /> : <span className="chip !text-[10px]">Formulas ready</span>}
             </div>
             <div className="mt-2.5 text-[13.5px] font-bold">{t.name}</div>

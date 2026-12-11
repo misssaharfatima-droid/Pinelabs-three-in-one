@@ -238,12 +238,12 @@ function sampleTour(): DocState {
 
 export const DOC_TEMPLATES: DocTemplate[] = [
   { id: "blank", name: "Blank Document", desc: "Start from a clean A4 page.", badge: "EN", preview: "Aa", build: blankTemplate },
-  { id: "letterhead", name: "Pine Hills Letterhead", desc: "Official letterhead with the Pine Hills INAHS Abbottabad logo.", badge: "★", preview: "Official letter", build: letterhead },
-  { id: "letter", name: "Business Letter", desc: "Classic formal letter structure.", badge: "EN", preview: "Dear Sir/Madam", build: businessLetter },
-  { id: "resume", name: "Resume / CV", desc: "Clean CV with education & experience tables.", badge: "EN", preview: "CURRICULUM VITAE", build: resume },
-  { id: "invoice", name: "Invoice (EN)", desc: "Billing table with totals.", badge: "EN", preview: "INVOICE #001", build: invoiceDoc },
-  { id: "minutes", name: "Meeting Minutes", desc: "Agenda, decisions and action items.", badge: "EN", preview: "Meeting Minutes", build: minutes },
-  { id: "notice", name: "Notice / Circular", desc: "Framed official announcement.", badge: "EN", preview: "OFFICIAL NOTICE", build: notice },
+  { id: "letterhead", name: "Pine Hills Letterhead", desc: "Official letterhead with the Pine Hills INAHS Abbottabad logo.", badge: "★", preview: "PH", build: letterhead },
+  { id: "letter", name: "Business Letter", desc: "Classic formal letter structure.", badge: "EN", preview: "Aa", build: businessLetter },
+  { id: "resume", name: "Resume / CV", desc: "Clean CV with education & experience tables.", badge: "EN", preview: "CV", build: resume },
+  { id: "invoice", name: "Invoice (EN)", desc: "Billing table with totals.", badge: "EN", preview: "INV", build: invoiceDoc },
+  { id: "minutes", name: "Meeting Minutes", desc: "Agenda, decisions and action items.", badge: "EN", preview: "Min", build: minutes },
+  { id: "notice", name: "Notice / Circular", desc: "Framed official announcement.", badge: "EN", preview: "FYI", build: notice },
   { id: "urdu-app", name: "اردو درخواست و خط", desc: "Ready Urdu application/letter format with Nastaliq fonts.", badge: "UR", preview: "درخواست", build: urduApplication },
   { id: "urdu-letter", name: "اردو خط", desc: "Personal Urdu letter template.", badge: "UR", preview: "خط", build: urduLetter },
   { id: "urdu-notice", name: "اردو اعلان", desc: "Urdu official notice, framed.", badge: "UR", preview: "اعلان", build: urduNotice },
