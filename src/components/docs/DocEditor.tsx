@@ -22,9 +22,7 @@ import { FindReplace } from "./FindReplace";
 import { cx, formatBytes, imageFileToDataUrl } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 import type { DocState } from "@/lib/types";
-
-const PAGE_SIZES = { A4: { w: 794, h: 1123 }, Letter: { w: 816, h: 1056 } };
-const PX_PER_MM = 3.7795;
+import { PAGE_SIZES, PX_PER_MM, paperMetrics, computePageBreaks, ensureFontsReady } from "@/lib/paginate";
 
 type SaveState = "saved" | "saving" | "dirty";
 interface VersionRow { id: string; label: string; createdAt: number }
@@ -50,6 +48,7 @@ export default function DocEditor({ fileId }: { fileId: string }) {
   const [exportOpen, setExportOpen] = useState(false);
   const [progress, setProgress] = useState<{ pct: number; label: string } | null>(null);
   const [stats, setStats] = useState({ words: 0, chars: 0, pages: 1 });
+  const [pageBreaks, setPageBreaks] = useState<number[]>([]); // content-relative offsets, real pagination
   const [versions, setVersions] = useState<VersionRow[]>([]);
   const [tableGrid, setTableGrid] = useState<{ r: number; c: number } | null>(null);
 
@@ -93,27 +92,31 @@ export default function DocEditor({ fileId }: { fileId: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc !== null]);
 
+  /* Real, line-safe pagination — the SAME engine used by PDF export and
+     print, so what you see between guides is exactly a printed page. */
   const measure = useCallback(() => {
     const flow = flowRef.current;
     const d = docRef.current;
     if (!flow || !d) return;
-    const page = PAGE_SIZES[d.settings.paper];
-    const landscape = d.settings.orientation === "landscape";
-    const pw = landscape ? page.h : page.w;
-    const ph = landscape ? page.w : page.h;
-    const padT = d.settings.margins.top * PX_PER_MM;
-    const padB = d.settings.margins.bottom * PX_PER_MM;
-    const contentH = ph - padT - padB;
-    const total = flow.scrollHeight;
-    const pages = Math.max(1, Math.ceil(total / contentH + (total % contentH === 0 ? 0 : 0.0001)));
+    const m = paperMetrics(d.settings);
+    const breaks = computePageBreaks(flow, m, zoom);
     const text = (flow.textContent ?? "").trim();
     const words = text ? text.split(/\s+/).length : 0;
-    setStats({ words, chars: text.length, pages });
+    setStats({ words, chars: text.length, pages: Math.max(1, breaks.length - 1) });
+    setPageBreaks(breaks);
     // wrapper height for zoom
     if (zoomWrap.current && paperRef.current) {
       zoomWrap.current.style.height = `${paperRef.current.offsetHeight * zoom}px`;
     }
   }, [zoom]);
+
+  /* remeasure once webfonts are ready (Nastaliq metrics change line heights) */
+  useEffect(() => {
+    let alive = true;
+    ensureFontsReady().then(() => { if (alive) measure(); });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc !== null]);
 
   useEffect(() => {
     const ro = new ResizeObserver(() => measure());
@@ -445,15 +448,12 @@ export default function DocEditor({ fileId }: { fileId: string }) {
   const pw = landscape ? page.h : page.w;
   const ph = landscape ? page.w : page.h;
 
+  /* guides sit at the REAL page boundaries (content-relative + top margin) */
   const guides = useMemo(() => {
-    if (!s) return [];
+    if (!s || pageBreaks.length < 3) return [];
     const padT = s.margins.top * PX_PER_MM;
-    const padB = s.margins.bottom * PX_PER_MM;
-    const contentH = ph - padT - padB;
-    const arr: number[] = [];
-    for (let k = 1; k < stats.pages; k++) arr.push(padT + k * contentH);
-    return arr;
-  }, [s, stats.pages, ph]);
+    return pageBreaks.slice(1, -1).map((b) => padT + b);
+  }, [s, pageBreaks]);
 
   if (notFound) {
     return <div className="flex h-full items-center justify-center px-6"><EmptyState icon={<FileText size={26} />} title="Document not found" action={<button className="btn btn-primary" onClick={() => router.push("/docs")}>Back to Documents</button>} /></div>;
@@ -697,7 +697,7 @@ export default function DocEditor({ fileId }: { fileId: string }) {
 
       {/* ══ status bar ══ */}
       <div className="no-print flex items-center gap-4 border-t bg-surface px-4 py-1.5 text-[11.5px] text-ink2">
-        <span className="font-medium">Page {stats.pages}</span>
+        <span className="font-medium">Pages {stats.pages}</span>
         <span>{stats.words} words</span>
         <span>{stats.chars} characters</span>
         {saveBadge}

@@ -9,3 +9,4 @@ npm-install.log
 tsconfig.tsbuildinfo
 *.tsbuildinfo
 .vercel
+.env*

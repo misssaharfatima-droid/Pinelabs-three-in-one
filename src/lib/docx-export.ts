@@ -2,12 +2,69 @@
    Converts the editor's HTML into a real Microsoft Word document with full
    RTL/Urdu support, images, tables, lists, headers/footers and page setup. */
 import {
-  AlignmentType, BorderStyle, Document, Footer, Header, ImageRun, LevelFormat,
+  AlignmentType, BorderStyle, CharacterSet, Document, Footer, Header, ImageRun, LevelFormat,
   LineRuleType, PageBreak, PageNumber, PageOrientation, Packer, Paragraph,
   ShadingType, Table, TableCell, TableRow, TextRun, WidthType,
 } from "docx";
-import type { DocState } from "./types";
+import { Buffer } from "buffer";
+import type { DocState, DocSettings } from "./types";
 import { safeFileName } from "./utils";
+
+/* ── Urdu/Arabic font embedding ──────────────────────────────────────────
+   Word only shows Jameel/Mehr/Noto correctly if the font exists on the
+   reader's machine. We EMBED the actual TTF into the .docx (Word's
+   embedded-font feature), so the downloaded file looks identical on any
+   computer — including Urdu Nastaliq shaping. */
+interface EmbedFont { name: string; data: Buffer; characterSet: "B2" }
+const EMBEDDABLE: Record<string, { file: string }> = {
+  "Jameel Noori Nastaleeq": { file: "/fonts/JameelNooriNastaleeq.ttf" },
+  "Mehr Nastaliq Web": { file: "/fonts/MehrNastaliqWeb.ttf" },
+  "Noto Nastaliq Urdu": { file: "/fonts/NotoNastaliqUrdu.ttf" },
+  "Noto Naskh Arabic": { file: "/fonts/NotoNaskhArabic.ttf" },
+  "Noto Sans Arabic": { file: "/fonts/NotoSansArabic.ttf" },
+};
+
+function isArabicScript(t: string): boolean {
+  return /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/.test(t);
+}
+
+function firstFamily(css: string | undefined | null): string | undefined {
+  if (!css) return undefined;
+  const f = css.split(",")[0].replace(/['"]/g, "").trim();
+  return f || undefined;
+}
+
+/** Every Urdu/Arabic family the document actually uses, as embeddable fonts. */
+async function collectEmbeddedFonts(doc: DocState): Promise<EmbedFont[]> {
+  const s = doc.settings;
+  const used = new Set<string>();
+  const addFromCss = (css?: string | null) => {
+    const f = firstFamily(css);
+    if (f && EMBEDDABLE[f]) used.add(f);
+  };
+  addFromCss(s.defaultFont);
+  const re = /font-family\s*:\s*'([^']+)'|font-family\s*:\s*([^;"}']+)/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(doc.html ?? ""))) addFromCss(m[1] ?? m[2]);
+  // header/footer in Urdu need the font too
+  for (const t of [s.headerText, s.footerText]) {
+    if (s.showHeader || s.showFooter) {
+      if (t && isArabicScript(t)) {
+        const f = firstFamily(s.defaultFont);
+        used.add(f && EMBEDDABLE[f] ? f : "Noto Naskh Arabic");
+      }
+    }
+  }
+  const out: EmbedFont[] = [];
+  for (const name of used) {
+    try {
+      const res = await fetch(EMBEDDABLE[name].file);
+      if (!res.ok) continue;
+      out.push({ name, data: Buffer.from(await res.arrayBuffer()), characterSet: CharacterSet.ARABIC });
+    } catch { /* font fetch failed — file still exports, font referenced by name */ }
+  }
+  return out;
+}
 
 const ALIGN: Record<string, (typeof AlignmentType)[keyof typeof AlignmentType]> = {
   left: AlignmentType.LEFT, start: AlignmentType.LEFT,
@@ -163,16 +220,21 @@ interface ParaOpts {
 }
 
 function makeParagraph(runs: Array<TextRun | ImageRun>, o: ParaOpts): Paragraph {
+  const lineHeight = o.lineHeight ?? (defaultLineHeight > 1 ? defaultLineHeight : undefined);
   return new Paragraph({
     children: runs.length ? runs : [new TextRun("")],
     alignment: o.align && ALIGN[o.align] ? ALIGN[o.align] : undefined,
     bidirectional: o.rtl || undefined,
-    spacing: o.lineHeight ? { line: Math.round(o.lineHeight * 240), lineRule: LineRuleType.AUTO } : undefined,
+    spacing: lineHeight ? { line: Math.round(lineHeight * 240), lineRule: LineRuleType.AUTO } : undefined,
     indent: o.indentPx ? { firstLine: pxToTwips(o.indentPx) } : undefined,
     shading: o.shading ? { type: ShadingType.CLEAR, fill: o.shading, color: "auto" } : undefined,
     numbering: o.numbering,
   });
 }
+
+/* per-export context (module single-threaded) */
+let docSettings: DocSettings | null = null;
+let defaultLineHeight = 1.5;
 
 async function blockToDocx(
   block: Element,
@@ -193,6 +255,7 @@ async function blockToDocx(
     if (bg && bg !== "FFFFFF") opts.shading = bg;
   }
   if (block.getAttribute("dir") === "rtl" || (st && st.direction === "rtl")) opts.rtl = true;
+  else if (docSettings?.defaultDir === "rtl" && block.getAttribute("dir") !== "ltr") opts.rtl = true;
 
   if (tag === "UL" || tag === "OL") {
     const reference = tag === "UL" ? "pl-bullets" : "pl-numbers";
@@ -280,6 +343,10 @@ async function tableToDocx(table: HTMLTableElement): Promise<Table> {
 }
 
 export async function exportDocx(doc: DocState, title: string): Promise<Blob> {
+  const s = doc.settings;
+  docSettings = s;
+  defaultLineHeight = s.lineSpacing || 1.5;
+
   const parser = new DOMParser();
   const dom = parser.parseFromString(`<div id="root">${doc.html || "<p></p>"}</div>`, "text/html");
   const root = dom.getElementById("root")!;
@@ -298,26 +365,37 @@ export async function exportDocx(doc: DocState, title: string): Promise<Blob> {
   }
   if (children.length === 0) children.push(new Paragraph(""));
 
-  const s = doc.settings;
   const landscape = s.orientation === "landscape";
   const isA4 = s.paper !== "Letter";
   const pageW = isA4 ? 11906 : 12240;
   const pageH = isA4 ? 16838 : 15840;
   const size = landscape ? { width: pageH, height: pageW, orientation: PageOrientation.LANDSCAPE } : { width: pageW, height: pageH };
 
+  const defaultFamily = firstFamily(s.defaultFont) ?? "Inter";
+  const hfFont = (text: string) => {
+    if (!isArabicScript(text)) return undefined;
+    const f = firstFamily(s.defaultFont);
+    const fam = f && EMBEDDABLE[f] ? f : "Noto Naskh Arabic";
+    return { ascii: fam, hAnsi: fam, cs: fam, eastAsia: fam };
+  };
+
   const headerChildren: Paragraph[] = [];
   if (s.showHeader && s.headerText) {
+    const fam = hfFont(s.headerText);
     headerChildren.push(new Paragraph({
-      children: [new TextRun({ text: s.headerText, size: 18, color: "666666", rightToLeft: /[\u0600-\u06FF]/.test(s.headerText) || undefined })],
+      children: [new TextRun({ text: s.headerText, size: 18, color: "666666", font: fam, rightToLeft: isArabicScript(s.headerText) || undefined })],
       alignment: (ALIGN[s.headerAlign] ?? AlignmentType.CENTER),
+      bidirectional: isArabicScript(s.headerText) || undefined,
       border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: "CCCCCC", space: 2 } },
     }));
   }
   const footerChildren: Paragraph[] = [];
   if (s.showFooter && s.footerText) {
+    const fam = hfFont(s.footerText);
     footerChildren.push(new Paragraph({
-      children: [new TextRun({ text: s.footerText, size: 18, color: "666666", rightToLeft: /[\u0600-\u06FF]/.test(s.footerText) || undefined })],
+      children: [new TextRun({ text: s.footerText, size: 18, color: "666666", font: fam, rightToLeft: isArabicScript(s.footerText) || undefined })],
       alignment: (ALIGN[s.footerAlign] ?? AlignmentType.CENTER),
+      bidirectional: isArabicScript(s.footerText) || undefined,
     }));
   }
   if (s.showPageNumbers) {
@@ -327,10 +405,14 @@ export async function exportDocx(doc: DocState, title: string): Promise<Blob> {
     }));
   }
 
+  // embed the Urdu/Arabic fonts the document actually uses
+  const embeddedFonts = await collectEmbeddedFonts(doc);
+
   const d = new Document({
     title,
     creator: "Pinelabs Office Suite",
     description: "Created with Pinelabs — pinelabs-three-in-one.vercel.app",
+    fonts: embeddedFonts.length ? embeddedFonts : undefined,
     numbering: {
       config: [
         {
@@ -357,7 +439,7 @@ export async function exportDocx(doc: DocState, title: string): Promise<Blob> {
     },
     styles: {
       default: {
-        document: { run: { font: "Inter", size: 24 } },
+        document: { run: { font: defaultFamily, size: pxToHalfPoints(s.defaultFontSize) } },
       },
     },
     sections: [{
